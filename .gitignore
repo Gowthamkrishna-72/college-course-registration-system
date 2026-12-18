@@ -1,0 +1,13 @@
+# Compiled Java classes
+bin/
+*.class
+
+# Eclipse IDE user settings
+.settings/
+
+# Serialized runtime database
+database.ser
+
+# OS generated files
+.DS_Store
+Thumbs.db
