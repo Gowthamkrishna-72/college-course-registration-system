@@ -25,7 +25,7 @@ public class TeachingAssistant extends Student {
 			System.out.println("Invalid student or course was provided");
 			return;
 		}
-		if (!course.getEnrolledStudents().contains(this)) {
+		if (!course.isTeachingAssistant(this) && !course.getEnrolledStudents().contains(this)) {
 			System.out.println("Teaching assistant has not been appointed for this course by the supervisor");
 			return;
 		}
@@ -33,8 +33,9 @@ public class TeachingAssistant extends Student {
 			System.out.println("Student has not registered for this course");
 			return;
 		}
-		Grade grade = student.getGrades().get(student.getCurrentSemester()).get(course);
-		System.out.println("Student : " + student.getName() + "Course : " + course.getCode() + "Grade : "
+		java.util.Map<Course, Grade> semGrades = student.getGrades().get(student.getCurrentSemester());
+		Grade grade = (semGrades != null) ? semGrades.get(course) : null;
+		System.out.println("Student : " + student.getName() + " | Course : " + course.getCode() + " | Grade : "
 				+ ((grade != null) ? grade : "NA"));
 	}
 
@@ -43,7 +44,7 @@ public class TeachingAssistant extends Student {
 			System.out.println("Course was not found");
 			return;
 		}
-		if (!course.getEnrolledStudents().contains(this)) {
+		if (!course.isTeachingAssistant(this) && !course.getEnrolledStudents().contains(this)) {
 			System.out.println("Teaching assistant has not been appointed for this course by the supervisor");
 			return;
 		}
@@ -62,7 +63,7 @@ public class TeachingAssistant extends Student {
 			System.out.println("Student has not registered for this course");
 			return;
 		}
-		if (!course.getEnrolledStudents().contains(this)) {
+		if (!course.isTeachingAssistant(this) && !course.getEnrolledStudents().contains(this)) {
 			System.out.println("Teaching assistant has not been assigned this course");
 			return;
 		}
@@ -72,7 +73,9 @@ public class TeachingAssistant extends Student {
 		}
 		student.setGrade(semester, course, grade);
 		if (grade != Grade.FF) {
-			student.completeCourse(course);
+			if (!student.getCompletedCourses().contains(course)) {
+				student.completeCourse(course);
+			}
 		}
 		System.out.println("Teaching assistant has successfully assigned grade");
 	}

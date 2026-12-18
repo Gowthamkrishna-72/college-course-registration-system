@@ -5,6 +5,7 @@ import com.college.feedback.Feedback;
 import com.college.model.Course;
 import com.college.model.Professor;
 import com.college.model.Student;
+import com.college.model.TeachingAssistant;
 import com.college.view.ProfessorView;
 
 public class ProfessorController extends Controller {
@@ -52,11 +53,14 @@ public class ProfessorController extends Controller {
 				handleViewComments(course);
 				break;
 			case 7:
+				handleAppointTeachingAssistant();
+				break;
+			case 8:
 				break;
 			default:
 				System.out.println("Invalid option was chosen");
 			}
-		} while (choice != 7);
+		} while (choice != 8);
 		db.save();
 	}
 
@@ -67,6 +71,10 @@ public class ProfessorController extends Controller {
 		}
 		if (!professor.getAssignedCourses().contains(course)) {
 			System.out.println("Course has not been assigned");
+			return;
+		}
+		if (course.getRatings().isEmpty()) {
+			System.out.println("No ratings available for this course");
 			return;
 		}
 		for (Feedback<Integer> rating : course.getRatings()) {
@@ -83,6 +91,10 @@ public class ProfessorController extends Controller {
 			System.out.println("Course has not been assigned");
 			return;
 		}
+		if (course.getComments().isEmpty()) {
+			System.out.println("No comments available for this course");
+			return;
+		}
 		for (Feedback<String> comment : course.getComments()) {
 			System.out.println(comment);
 		}
@@ -97,7 +109,27 @@ public class ProfessorController extends Controller {
 		professor.assignGrade(student, course, grade);
 	}
 
+	private void handleAppointTeachingAssistant() {
+		String code = readString("Enter course code : ");
+		Course course = db.getCourse(code);
+		if (course == null) {
+			System.out.println("Course was not found");
+			return;
+		}
+		String email = readEmail();
+		TeachingAssistant ta = db.getTeachingAssistant(email);
+		if (ta == null) {
+			System.out.println("Teaching assistant was not found");
+			return;
+		}
+		professor.appointTeachingAssistant(ta, course);
+	}
+
 	public void handleViewAssignedCourses() {
+		if (professor.getAssignedCourses().isEmpty()) {
+			System.out.println("No courses assigned");
+			return;
+		}
 		for (Course course : professor.getAssignedCourses()) {
 			System.out.println(course);
 		}
@@ -111,16 +143,23 @@ public class ProfessorController extends Controller {
 		if (!professor.getAssignedCourses().contains(course)) {
 			System.out.println("Course has not been assigned");
 			return;
-		} else {
-			for (Student student : course.getEnrolledStudents()) {
-				view.displayEnrolledStudent(student.getName(), student.calculateCgpa(), student.getEmail());
-			}
+		}
+		if (course.getEnrolledStudents().isEmpty()) {
+			System.out.println("No students enrolled in this course");
+			return;
+		}
+		for (Student student : course.getEnrolledStudents()) {
+			view.displayEnrolledStudent(student.getName(), student.calculateCgpa(), student.getEmail());
 		}
 	}
 
 	public void handleUpdateCourse(Course course) {
 		if (course == null) {
 			System.out.println("Course was not found");
+			return;
+		}
+		if (!professor.getAssignedCourses().contains(course)) {
+			System.out.println("Course has not been assigned");
 			return;
 		}
 		int choice, batchSize;
@@ -150,8 +189,13 @@ public class ProfessorController extends Controller {
 				course.removePrerequisite(db.getCourse(code));
 				break;
 			case 6:
-				batchSize = readInteger("Enter new batch size : ");
-				course.setBatchSize(batchSize);
+				batchSize = readBatchSize();
+				if (batchSize < course.getEnrolledStudents().size()) {
+					System.out.println("Batch size cannot be smaller than current enrollment ("
+							+ course.getEnrolledStudents().size() + ")");
+				} else {
+					course.setBatchSize(batchSize);
+				}
 				break;
 			case 7:
 				String syllabus = readString("Enter new syllabus : ");

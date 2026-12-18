@@ -44,8 +44,15 @@ public class TeachingAssistantController extends Controller {
 	}
 
 	private void handleViewAssignedCourses() {
-		for (Course course : ta.getRegisteredCourses()) {
-			System.out.println(course);
+		boolean found = false;
+		for (Course course : db.getCourses().values()) {
+			if (course.isTeachingAssistant(ta) || ta.getRegisteredCourses().contains(course)) {
+				System.out.println(course);
+				found = true;
+			}
+		}
+		if (!found) {
+			System.out.println("No courses assigned");
 		}
 	}
 

@@ -3,6 +3,7 @@ package com.college.model;
 import java.util.Map;
 import java.util.Set;
 
+import com.college.config.AppConfig;
 import com.college.database.DatabaseConnector;
 import com.college.enums.Grade;
 import com.college.enums.Status;
@@ -13,7 +14,7 @@ public class Administrator extends User {
 	private static Administrator instance;
 
 	private Administrator() {
-		super("admin", "admin@svnit.ac.in", "admin123");
+		super("admin", AppConfig.getAdminEmail(), AppConfig.getAdminPasswordHash());
 	}
 
 	public static Administrator getInstance() {
@@ -79,6 +80,7 @@ public class Administrator extends User {
 		Map<Course, Grade> currentGrades = student.getGrades().get(semester);
 		if (currentGrades == null) {
 			System.out.println("Grades have not been assigned for this semester");
+			return;
 		}
 		Set<Course> registeredCourses = student.getRegisteredCourses();
 		if (!currentGrades.keySet().containsAll(registeredCourses)) {

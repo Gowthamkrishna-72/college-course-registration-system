@@ -1,12 +1,22 @@
-# Compiled Java classes
+# Compiled Java classes & build artifacts
 bin/
+build/
 *.class
+*.jar
 
 # Eclipse IDE user settings
 .settings/
 
-# Serialized runtime database
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data & logs
 database.ser
+*.ser
+data/
+logs/
 
 # OS generated files
 .DS_Store

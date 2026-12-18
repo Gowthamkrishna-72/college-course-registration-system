@@ -10,7 +10,10 @@ public class CgpaComparator implements Comparator<Student>, Serializable {
 	public int compare(Student s1, Student s2) {
 		int compare = Double.compare(s2.calculateCgpa(), s1.calculateCgpa());
 		if (compare == 0) {
-			return s1.getName().compareTo(s2.getName());
+			compare = s1.getName().compareTo(s2.getName());
+		}
+		if (compare == 0) {
+			return s1.getEmail().compareTo(s2.getEmail());
 		}
 		return compare;
 	}

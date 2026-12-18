@@ -81,7 +81,8 @@ public class Student extends User implements Comparable<Student> {
 			return;
 		}
 		if (registeredCourses.contains(course)) {
-			if (!grades.get(currentSemester).containsKey(course)) {
+			Map<Course, Grade> semesterGrades = grades.get(currentSemester);
+			if (semesterGrades == null || !semesterGrades.containsKey(course)) {
 				registeredCourses.remove(course);
 				course.unenrollStudent(this);
 			} else {
@@ -111,7 +112,7 @@ public class Student extends User implements Comparable<Student> {
 	}
 
 	public void setGrade(int semester, Course course, Grade grade) {
-		grades.get(semester).put(course, grade);
+		grades.computeIfAbsent(semester, k -> new HashMap<Course, Grade>()).put(course, grade);
 	}
 
 	public List<Complaint> getComplaints() {
@@ -181,6 +182,7 @@ public class Student extends User implements Comparable<Student> {
 		}
 		if (rating >= 1 && rating <= 5) {
 			course.addRating(new Feedback<Integer>(this, rating));
+			System.out.println("Rating submitted successfully");
 		} else {
 			System.out.println("Rating can be only allowed on the scale of 1 to 5");
 		}
@@ -195,8 +197,9 @@ public class Student extends User implements Comparable<Student> {
 			System.out.println("Student has not completed this course");
 			return;
 		}
-		if (comment != null) {
+		if (comment != null && !comment.isBlank()) {
 			course.addComment(new Feedback<String>(this, comment));
+			System.out.println("Comment submitted successfully");
 		}
 	}
 

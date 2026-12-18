@@ -44,4 +44,18 @@ public class Professor extends User
 		}
 		System.out.println("Professor has successfully assigned grade");
 	}
+
+	public void appointTeachingAssistant(TeachingAssistant ta, Course course) {
+		if (ta == null || course == null) {
+			System.out.println("Invalid teaching assistant or course was provided");
+			return;
+		}
+		if (!assignedCourses.contains(course)) {
+			System.out.println("Professor has not been assigned this course");
+			return;
+		}
+		course.appointTeachingAssistant(ta);
+		ta.setSupervisor(this);
+		System.out.println("Teaching assistant has been successfully appointed to " + course.getCode());
+	}
 }

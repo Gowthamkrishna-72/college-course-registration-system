@@ -8,20 +8,28 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 
+import com.college.config.AppConfig;
 import com.college.model.Complaint;
 import com.college.model.Course;
 import com.college.model.Professor;
 import com.college.model.Student;
 import com.college.model.TeachingAssistant;
+import com.college.util.AppLogger;
 
 public class DatabaseConnector implements Serializable {
 	private static final long serialVersionUID = 1L;
 	private static DatabaseConnector instance;
+	private static String databasePathOverride = null;
 	private Map<String, Student> students;
 	private Map<String, Professor> professors;
 	private Map<String, TeachingAssistant> teachingAssistants;
@@ -71,7 +79,19 @@ public class DatabaseConnector implements Serializable {
 	}
 
 	public Student getStudent(String email) {
-		return students.get(email);
+		if (email == null) {
+			return null;
+		}
+		Student direct = students.get(email);
+		if (direct != null) {
+			return direct;
+		}
+		for (Map.Entry<String, Student> entry : students.entrySet()) {
+			if (entry.getKey().equalsIgnoreCase(email)) {
+				return entry.getValue();
+			}
+		}
+		return null;
 	}
 
 	public Map<String, TeachingAssistant> getTeachingAssistants() {
@@ -79,7 +99,19 @@ public class DatabaseConnector implements Serializable {
 	}
 
 	public TeachingAssistant getTeachingAssistant(String email) {
-		return teachingAssistants.get(email);
+		if (email == null) {
+			return null;
+		}
+		TeachingAssistant direct = teachingAssistants.get(email);
+		if (direct != null) {
+			return direct;
+		}
+		for (Map.Entry<String, TeachingAssistant> entry : teachingAssistants.entrySet()) {
+			if (entry.getKey().equalsIgnoreCase(email)) {
+				return entry.getValue();
+			}
+		}
+		return null;
 	}
 
 	public void addTeachingAssistant(TeachingAssistant ta) {
@@ -91,7 +123,23 @@ public class DatabaseConnector implements Serializable {
 	}
 
 	public Professor getProfessor(String email) {
-		return professors.get(email);
+		if (email == null) {
+			return null;
+		}
+		Professor direct = professors.get(email);
+		if (direct != null) {
+			return direct;
+		}
+		for (Map.Entry<String, Professor> entry : professors.entrySet()) {
+			if (entry.getKey().equalsIgnoreCase(email)) {
+				return entry.getValue();
+			}
+		}
+		return null;
+	}
+
+	public boolean isEmailRegistered(String email) {
+		return getStudent(email) != null || getProfessor(email) != null || getTeachingAssistant(email) != null;
 	}
 
 	public void addProfessor(Professor professor) {
@@ -133,58 +181,61 @@ public class DatabaseConnector implements Serializable {
 		pendingComplaints.add(complaint);
 	}
 
+	private static String resolveDatabasePath() {
+		if (databasePathOverride != null && !databasePathOverride.isBlank()) {
+			return databasePathOverride;
+		}
+		return AppConfig.getDatabasePath();
+	}
+
+	public static synchronized void setDatabasePathForTesting(String path) {
+		databasePathOverride = path;
+		instance = null;
+	}
+
+	public static synchronized void resetForTesting() {
+		instance = null;
+		databasePathOverride = null;
+	}
+
 	public static void load() {
-		File f = null;
-		FileInputStream fis = null;
-		ObjectInputStream ois = null;
-		try {
-			f = new File("database.ser");
-			if (!f.exists()) {
-				return;
-			}
-			fis = new FileInputStream(f);
-			ois = new ObjectInputStream(fis);
+		File f = new File(resolveDatabasePath());
+		if (!f.exists()) {
+			return;
+		}
+		try (FileInputStream fis = new FileInputStream(f);
+				ObjectInputStream ois = new ObjectInputStream(fis)) {
 			instance = (DatabaseConnector) ois.readObject();
 		} catch (EOFException e) {
-			e.printStackTrace();
-		} catch (IOException e) {
-			e.printStackTrace();
-		} catch (ClassNotFoundException e) {
-			e.printStackTrace();
-		} finally {
-			try {
-				if (ois != null) {
-					ois.close();
-				}
-			} catch (IOException e) {
-				e.printStackTrace();
-			}
+			AppLogger.warn("Database file is empty or truncated; starting with fresh state.");
+		} catch (IOException | ClassNotFoundException e) {
+			AppLogger.error("Failed to load database from " + f.getPath(), e);
+			System.out.println("Warning: Could not load existing database. Starting with a fresh session.");
 		}
 	}
 
 	public void save() {
-		File f = null;
-		FileOutputStream fos = null;
-		ObjectOutputStream oos = null;
+		Path target = Paths.get(resolveDatabasePath()).toAbsolutePath();
+		Path parent = target.getParent();
 		try {
-			f = new File("database.ser");
-			fos = new FileOutputStream(f);
-			oos = new ObjectOutputStream(fos);
-			oos.writeObject(instance);
-			oos.flush();
-		} catch (IOException e) {
-			e.printStackTrace();
-		} finally {
-			try {
-				if (oos != null) {
-					oos.close();
-				}
-				if (fos != null) {
-					fos.close();
-				}
-			} catch (IOException e) {
-				e.printStackTrace();
+			if (parent != null && !Files.exists(parent)) {
+				Files.createDirectories(parent);
 			}
+			Path tempFile = Files.createTempFile(parent != null ? parent : Paths.get("."), "db-", ".tmp");
+			try (FileOutputStream fos = new FileOutputStream(tempFile.toFile());
+					ObjectOutputStream oos = new ObjectOutputStream(fos)) {
+				oos.writeObject(instance);
+				oos.flush();
+			}
+			try {
+				Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING,
+						StandardCopyOption.ATOMIC_MOVE);
+			} catch (AtomicMoveNotSupportedException e) {
+				Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING);
+			}
+		} catch (IOException e) {
+			AppLogger.error("Failed to save database to " + target, e);
+			System.out.println("Error: Could not save data. Please check file permissions.");
 		}
 	}
 }

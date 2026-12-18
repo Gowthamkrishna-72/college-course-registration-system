@@ -69,7 +69,14 @@ public class AdministratorController extends Controller {
 	}
 
 	private void handleAddCourse() {
-		int semester = readInteger("Enter semester : ");
+		int semester;
+		while (true) {
+			semester = readInteger("Enter semester : ");
+			if (semester > 0) {
+				break;
+			}
+			System.out.println("Semester must be a positive number.");
+		}
 		String code = null;
 		while (code == null) {
 			code = readString("Enter code : ");
@@ -82,7 +89,7 @@ public class AdministratorController extends Controller {
 		int credits = readCredits();
 		Day day = readDay();
 		String location = readString("Enter location : ");
-		int batchSize = readInteger("Enter batch size : ");
+		int batchSize = readBatchSize();
 		LocalTime timing = readTiming();
 		Course course = factory.createCourse(semester, code, title, credits, day, timing, location, batchSize);
 		admin.addCourse(course);
@@ -91,19 +98,20 @@ public class AdministratorController extends Controller {
 	private void handleDeleteCourse() {
 		String code = readString("Enter code : ");
 		Course course = db.getCourse(code);
+		if (course == null) {
+			System.out.println("Course was not found");
+			return;
+		}
 		admin.deleteCourse(course);
+		for (Course other : db.getCourses().values()) {
+			other.getPrerequisites().remove(course);
+		}
 		for (Professor professor : db.getProfessors().values()) {
-			if (professor.getAssignedCourses().contains(course)) {
-				professor.getAssignedCourses().remove(course);
-			}
+			professor.getAssignedCourses().remove(course);
 		}
 		for (Student student : db.getStudents().values()) {
-			if (student.getRegisteredCourses().contains(course)) {
-				student.getRegisteredCourses().remove(course);
-			}
-			if (student.getCompletedCourses().contains(course)) {
-				student.getCompletedCourses().remove(course);
-			}
+			student.getRegisteredCourses().remove(course);
+			student.getCompletedCourses().remove(course);
 		}
 	}
 
@@ -117,6 +125,11 @@ public class AdministratorController extends Controller {
 
 	private void handleResolveComplaint() {
 		Complaint complaint = db.getPendingComplaint();
+		if (complaint == null) {
+			System.out.println("No pending complaints to resolve");
+			return;
+		}
+		System.out.println("Resolving: " + complaint);
 		String resolution = readString("Enter resolution : ");
 		admin.resolveComplaint(complaint, resolution);
 	}
@@ -128,18 +141,30 @@ public class AdministratorController extends Controller {
 	}
 
 	public void handleViewCourses() {
+		if (db.getCourses().isEmpty()) {
+			System.out.println("No courses found");
+			return;
+		}
 		for (Course course : db.getCourses().values()) {
 			System.out.println(course);
 		}
 	}
 
 	public void handleViewStudents() {
+		if (db.getStudents().isEmpty()) {
+			System.out.println("No students found");
+			return;
+		}
 		for (Student student : db.getStudents().values()) {
 			System.out.println(student);
 		}
 	}
 
 	public void handleViewProfessors() {
+		if (db.getProfessors().isEmpty()) {
+			System.out.println("No professors found");
+			return;
+		}
 		for (Professor professor : db.getProfessors().values()) {
 			System.out.println(professor);
 		}

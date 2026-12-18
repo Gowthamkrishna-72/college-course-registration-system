@@ -1,10 +1,15 @@
 package com.college.controller;
 
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Scanner;
 
+import com.college.config.AppConfig;
 import com.college.database.DatabaseConnector;
 import com.college.enums.Day;
 import com.college.enums.Grade;
@@ -16,15 +21,22 @@ import com.college.model.Administrator;
 import com.college.model.Professor;
 import com.college.model.Student;
 import com.college.model.TeachingAssistant;
+import com.college.model.User;
+import com.college.security.PasswordUtil;
+import com.college.util.AppLogger;
 
 public class Controller 
 {
+	private static final Scanner SHARED_INPUT = new Scanner(System.in);
+	private static final Map<String, Integer> FAILED_ATTEMPTS = new HashMap<>();
+	private static final Map<String, Instant> LOCKOUT_UNTIL = new HashMap<>();
+
 	protected Scanner input;
 	protected DatabaseConnector db;
 
 	public Controller() 
 	{
-		input = new Scanner(System.in);
+		input = SHARED_INPUT;
 		db = DatabaseConnector.getInstance();
 	}
 
@@ -35,12 +47,15 @@ public class Controller
 			try 
 			{
 				System.out.println(prompt);
-				return Integer.parseInt(input.nextLine());
+				return Integer.parseInt(input.nextLine().trim());
 			} 
 			catch (NumberFormatException e) 
 			{
-				e.printStackTrace();
-				System.out.println("Invalid input was provided");
+				System.out.println("Invalid number was provided. Please enter an integer.");
+			}
+			catch (NoSuchElementException e)
+			{
+				throw new IllegalStateException("Input stream closed.", e);
 			}
 		}
 	}
@@ -67,8 +82,8 @@ public class Controller
 		String email = null;
 		while (email == null) 
 		{
-			email = readString("Enter email : ");
-			if (!email.matches("[A-Za-z0-9.]+@[A-Za-z0-9.]+\\.[A-Za-z]{2,}")) 
+			email = readString("Enter email : ").trim().toLowerCase();
+			if (!email.matches("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")) 
 			{
 				System.out.println("Invalid email was provided");
 				email = null;
@@ -112,8 +127,7 @@ public class Controller
 			try {
 				time = LocalTime.parse(timings, formatter);
 			} catch (DateTimeParseException e) {
-				e.printStackTrace();
-				System.out.println("Invalid time was provided");
+				System.out.println("Invalid time format. Please use HH:mm (e.g., 09:30).");
 			}
 		}
 		return time;
@@ -124,9 +138,9 @@ public class Controller
 		while (grade == null) {
 			String courseGrade = readString("Enter grade (AA, AB, BB, BC, CC, CD, DD, FF) : ");
 			try {
-				grade = Grade.valueOf(courseGrade.toUpperCase());
+				grade = Grade.valueOf(courseGrade.trim().toUpperCase());
 			} catch (IllegalArgumentException ex) {
-				ex.printStackTrace();
+				System.out.println("Invalid grade. Allowed values: AA, AB, BB, BC, CC, CD, DD, FF.");
 			}
 		}
 		return grade;
@@ -135,10 +149,11 @@ public class Controller
 	public int readCredits() {
 		int credits;
 		while (true) {
-			credits = readInteger("Enter credits : ");
+			credits = readInteger("Enter credits (2 or 4) : ");
 			if (credits == 2 || credits == 4) {
 				return credits;
 			}
+			System.out.println("Credits must be either 2 or 4.");
 		}
 	}
 
@@ -190,15 +205,24 @@ public class Controller
 	}
 
 	public void runProgram() {
-		int choice;
+		int choice = 0;
 		do {
-			choice = displayMainMenu();
+			try {
+				choice = displayMainMenu();
+			} catch (IllegalStateException e) {
+				AppLogger.info("Input stream ended; exiting application.");
+				break;
+			}
 			if (choice == 1) 
 			{
 				int role = displayLogInMenu();
+				if (role < 1 || role > 4) {
+					System.out.println("Invalid role was chosen");
+					continue;
+				}
 				String email;
 				if (role == 3) {
-					email = "admin@svnit.ac.in";
+					email = Administrator.getInstance().getEmail();
 				} else {
 					email = readEmail();
 				}
@@ -210,23 +234,39 @@ public class Controller
 				}
 			} else if (choice == 2) {
 				int role = displaySignUpMenu();
+				if (role < 1 || role > 3) {
+					System.out.println("Invalid role was chosen");
+					continue;
+				}
 				String name = readString("Enter name : ");
 				String email = readEmail();
-				String password = readString("Enter password : ");
+				String password = readValidPassword();
 				try {
 					signUp(role, name, email, password);
 				} catch (UserAlreadyExistsException e) {
 					System.out.println(e.getMessage());
 				}
+			} else if (choice != 3) {
+				System.out.println("Invalid option was chosen");
 			}
 			db.save();
 		} while (choice != 3);
 	}
 
+	private String readValidPassword() {
+		while (true) {
+			String password = readString("Enter password (min 8 chars, include a letter and a number) : ");
+			String error = PasswordUtil.validatePasswordStrength(password);
+			if (error == null) {
+				return password;
+			}
+			System.out.println(error);
+		}
+	}
+
 	private void signUp(int role, String name, String email, String password) throws UserAlreadyExistsException 
 	{
-		if (db.getStudents().containsKey(email) || db.getProfessors().containsKey(email)
-				|| db.getTeachingAssistants().containsKey(email)) {
+		if (db.isEmailRegistered(email)) {
 			throw new UserAlreadyExistsException("Email has already been registered");
 		}
 		UserFactory factory = new UserFactory();
@@ -234,18 +274,21 @@ public class Controller
 		{
 			Student student = (Student) factory.getUser(Role.STUDENT, name, email, password);
 			db.addStudent(student);
+			AppLogger.info("Registered new student account: " + email);
 			System.out.println("Student has been successfully registered");
 		} 
 		else if (role == 2) 
 		{
 			Professor professor = (Professor) factory.getUser(Role.PROFESSOR, name, email, password);
 			db.addProfessor(professor);
+			AppLogger.info("Registered new professor account: " + email);
 			System.out.println("Professor has been successfully registered");
 		} 
 		else if (role == 3) 
 		{
 			TeachingAssistant ta = (TeachingAssistant) factory.getUser(Role.TEACHING_ASSISTANT, name, email, password);
 			db.addTeachingAssistant(ta);
+			AppLogger.info("Registered new teaching assistant account: " + email);
 			System.out.println("Teaching assistant has been successfully registered");
 		} 
 		else 
@@ -254,69 +297,96 @@ public class Controller
 		}
 	}
 
+	private void checkLockout(String key) throws InvalidLogInException {
+		Instant until = LOCKOUT_UNTIL.get(key);
+		if (until != null) {
+			if (Instant.now().isBefore(until)) {
+				long remaining = java.time.Duration.between(Instant.now(), until).getSeconds() + 1;
+				throw new InvalidLogInException("Too many failed login attempts. Try again in " + remaining + " seconds.");
+			}
+			LOCKOUT_UNTIL.remove(key);
+			FAILED_ATTEMPTS.remove(key);
+		}
+	}
+
+	private void recordFailedAttempt(String key) {
+		int attempts = FAILED_ATTEMPTS.getOrDefault(key, 0) + 1;
+		FAILED_ATTEMPTS.put(key, attempts);
+		if (attempts >= AppConfig.getMaxLoginAttempts()) {
+			LOCKOUT_UNTIL.put(key, Instant.now().plusSeconds(AppConfig.getLockoutSeconds()));
+			AppLogger.warn("Account temporarily locked due to repeated failed logins: " + key);
+		}
+	}
+
+	private void clearFailedAttempts(String key) {
+		FAILED_ATTEMPTS.remove(key);
+		LOCKOUT_UNTIL.remove(key);
+	}
+
+	private void upgradeLegacyHashIfNeeded(User user, String plainPassword) {
+		if (!PasswordUtil.isHashed(user.getPassword())) {
+			user.setPlainPassword(plainPassword);
+			db.save();
+		}
+	}
+
 	private void logIn(int role, String email, String password) throws InvalidLogInException 
 	{
-		StudentController sc;
-		ProfessorController pc;
-		AdministratorController ac;
-		TeachingAssistantController tac;
+		String attemptKey = role + ":" + email.toLowerCase();
+		checkLockout(attemptKey);
+
 		switch (role) 
 		{
-		case 1:
-			if (db.getStudents().containsKey(email)) 
-			{
-				Student student = db.getStudents().get(email);
-				if (student.getPassword().equals(password)) 
-				{
-					System.out.println(student.getName());
-					sc = new StudentController(student);
-					sc.run();
-				} 
-				else 
-				{
-					throw new InvalidLogInException("Incorrect password was provided");
-				}
-			} 
-			else 
-			{
-				throw new InvalidLogInException("Email was not found");
-			}
-			break;
-		case 2:
-			if (db.getProfessors().containsKey(email)) {
-				Professor professor = db.getProfessors().get(email);
-				if (professor.getPassword().equals(password)) {
-					System.out.println(professor.getName());
-					pc = new ProfessorController(professor);
-					pc.run();
-				} else {
-					throw new InvalidLogInException("Incorrect password was provided");
-				}
+		case 1: {
+			Student student = db.getStudent(email);
+			if (student != null && student.verifyPassword(password)) {
+				clearFailedAttempts(attemptKey);
+				upgradeLegacyHashIfNeeded(student, password);
+				System.out.println("Welcome, " + student.getName());
+				new StudentController(student).run();
 			} else {
-				throw new InvalidLogInException("Email was not found");
+				recordFailedAttempt(attemptKey);
+				throw new InvalidLogInException("Invalid email or password");
 			}
 			break;
-		case 3:
-			if (Administrator.getInstance().getPassword().equals(password)) {
-				ac = new AdministratorController();
-				ac.run();
+		}
+		case 2: {
+			Professor professor = db.getProfessor(email);
+			if (professor != null && professor.verifyPassword(password)) {
+				clearFailedAttempts(attemptKey);
+				upgradeLegacyHashIfNeeded(professor, password);
+				System.out.println("Welcome, " + professor.getName());
+				new ProfessorController(professor).run();
 			} else {
-				throw new InvalidLogInException("Incorrect password was provided");
+				recordFailedAttempt(attemptKey);
+				throw new InvalidLogInException("Invalid email or password");
 			}
 			break;
-		case 4:
-			if (db.getTeachingAssistants().containsKey(email)) {
-				TeachingAssistant ta = db.getTeachingAssistant(email);
-				if (ta.getPassword().equals(password)) {
-					tac = new TeachingAssistantController(ta);
-					tac.run();
-				} else {
-					throw new InvalidLogInException("Incorrect password was provided");
-				}
+		}
+		case 3: {
+			Administrator admin = Administrator.getInstance();
+			if (admin.verifyPassword(password)) {
+				clearFailedAttempts(attemptKey);
+				new AdministratorController().run();
 			} else {
-				throw new InvalidLogInException("Email was not found");
+				recordFailedAttempt(attemptKey);
+				throw new InvalidLogInException("Invalid email or password");
 			}
 			break;
+		}
+		case 4: {
+			TeachingAssistant ta = db.getTeachingAssistant(email);
+			if (ta != null && ta.verifyPassword(password)) {
+				clearFailedAttempts(attemptKey);
+				upgradeLegacyHashIfNeeded(ta, password);
+				System.out.println("Welcome, " + ta.getName());
+				new TeachingAssistantController(ta).run();
+			} else {
+				recordFailedAttempt(attemptKey);
+				throw new InvalidLogInException("Invalid email or password");
+			}
+			break;
+		}
 		default:
 			System.out.println("Invalid role was chosen");
 		}

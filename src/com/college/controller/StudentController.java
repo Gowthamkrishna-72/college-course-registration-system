@@ -86,6 +86,10 @@ public class StudentController extends Controller
 	private void handleSubmitRating() {
 		String code = readString("Enter course code : ");
 		Course course = db.getCourse(code);
+		if (course == null) {
+			System.out.println("Course was not found");
+			return;
+		}
 		int rating = readInteger("Enter rating (1 to 5) : ");
 		if (rating >= 1 && rating <= 5) {
 			student.submitRating(course, rating);
@@ -97,6 +101,10 @@ public class StudentController extends Controller
 	private void handleSubmitComment() {
 		String code = readString("Enter course code : ");
 		Course course = db.getCourse(code);
+		if (course == null) {
+			System.out.println("Course was not found");
+			return;
+		}
 		String comment = readString("Enter comment : ");
 		student.submitComment(course, comment);
 	}
@@ -134,18 +142,23 @@ public class StudentController extends Controller
 
 	private void handleCheckSgpa() {
 		int semester = readInteger("Enter semester : ");
-		System.out.println("SGPA: " + student.calculateSgpa(semester));
+		System.out.printf("SGPA: %.2f%n", student.calculateSgpa(semester));
 	}
 
 	private void handleCheckCgpa() {
-		System.out.println("CGPA: " + student.calculateCgpa());
+		System.out.printf("CGPA: %.2f%n", student.calculateCgpa());
 	}
 
 	public void handleViewAvailableCourses() {
+		boolean found = false;
 		for (Course course : db.getCourses().values()) {
 			if (course.getSemester() == student.getCurrentSemester()) {
 				System.out.println(course);
+				found = true;
 			}
+		}
+		if (!found) {
+			System.out.println("No courses available for semester " + student.getCurrentSemester());
 		}
 	}
 
@@ -167,6 +180,10 @@ public class StudentController extends Controller
 	public void viewPrerequisites(Course course) {
 		if (course == null) {
 			System.out.println("Course was not found");
+			return;
+		}
+		if (course.getPrerequisites().isEmpty()) {
+			System.out.println("No prerequisites for " + course.getCode());
 			return;
 		}
 		for (Course prerequisite : course.getPrerequisites()) {

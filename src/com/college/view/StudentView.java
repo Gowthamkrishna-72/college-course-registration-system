@@ -13,7 +13,7 @@ public class StudentView {
 		System.out.println("| (8) View complaints         |");
 		System.out.println("| (9) Submit ratings          |");
 		System.out.println("| (10) Submit comments        |");
-		System.out.println("| (11) view Prerequisites     |");
+		System.out.println("| (11) View prerequisites     |");
 		System.out.println("| (12) Log out                |");
 		System.out.println("-------------------------------");
 	}

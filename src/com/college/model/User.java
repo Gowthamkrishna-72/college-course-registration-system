@@ -2,6 +2,8 @@ package com.college.model;
 
 import java.io.Serializable;
 
+import com.college.security.PasswordUtil;
+
 public abstract class User implements Serializable 
 {
 	private static final long serialVersionUID = 1L;
@@ -35,6 +37,14 @@ public abstract class User implements Serializable
 
 	public void setPassword(String password) {
 		this.password = password;
+	}
+
+	public boolean verifyPassword(String plainPassword) {
+		return PasswordUtil.verifyPassword(plainPassword, this.password);
+	}
+
+	public void setPlainPassword(String plainPassword) {
+		this.password = PasswordUtil.hashPassword(plainPassword);
 	}
 
 	@Override

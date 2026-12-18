@@ -3,6 +3,7 @@ package com.college.model;
 import java.io.Serializable;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -18,6 +19,7 @@ public class Course implements Serializable, Comparable<Course> {
 	private List<Course> prerequisites;
 	private Day day;
 	private Set<Student> enrolledStudents;
+	private Set<TeachingAssistant> teachingAssistants;
 	private LocalTime timings;
 	private List<Feedback<Integer>> ratings;
 	private List<Feedback<String>> comments;
@@ -35,6 +37,7 @@ public class Course implements Serializable, Comparable<Course> {
 		this.professor = null;
 		this.prerequisites = new ArrayList<Course>();
 		this.enrolledStudents = new TreeSet<Student>(new CgpaComparator());
+		this.teachingAssistants = new HashSet<TeachingAssistant>();
 		this.syllabus = "NA";
 		this.ratings = new ArrayList<Feedback<Integer>>();
 		this.comments = new ArrayList<Feedback<String>>();
@@ -182,6 +185,24 @@ public class Course implements Serializable, Comparable<Course> {
 		enrolledStudents.remove(student);
 	}
 
+	public Set<TeachingAssistant> getTeachingAssistants() {
+		if (teachingAssistants == null) {
+			teachingAssistants = new HashSet<TeachingAssistant>();
+		}
+		return teachingAssistants;
+	}
+
+	public void appointTeachingAssistant(TeachingAssistant ta) {
+		if (ta == null) {
+			return;
+		}
+		getTeachingAssistants().add(ta);
+	}
+
+	public boolean isTeachingAssistant(TeachingAssistant ta) {
+		return ta != null && getTeachingAssistants().contains(ta);
+	}
+
 	@Override
 	public String toString() {
 		String professorName = professor != null ? professor.getName() : "NA";
@@ -209,9 +230,11 @@ public class Course implements Serializable, Comparable<Course> {
 	public int compareTo(Course course) {
 		int compare = day.getValue() - course.getDay().getValue();
 		if (compare == 0) {
-			return timings.compareTo(course.getTimings());
-		} else {
-			return compare;
+			compare = timings.compareTo(course.getTimings());
 		}
+		if (compare == 0) {
+			return code.compareTo(course.getCode());
+		}
+		return compare;
 	}
 }
